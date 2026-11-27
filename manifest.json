@@ -1,0 +1,10 @@
+{
+  "name": "なぞりえ",
+  "short_name": "なぞりえ",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#e8f5e9",
+  "theme_color": "#e8f5e9",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}

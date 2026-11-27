@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <!-- 指でつまんで拡大されないようにする -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>なぞりえ</title>
+  <!-- iPadの「ホーム画面に追加」で、全画面のアプリのように開くための指定 -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="なぞりえ">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="icon" href="icon.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ① 絵をえらぶ画面 -->
+  <section id="screen-menu" class="screen active">
+    <header class="topbar">
+      <div class="title">なぞりえ</div>
+      <div class="sub">かきたい えを えらんでね</div>
+    </header>
+    <div id="menu-grid" class="menu-grid"></div>
+    <div id="voice-credit" class="voice-credit"></div>   <!-- VOICEVOX のクレジット -->
+  </section>
+
+  <!-- ② なぞる画面 -->
+  <section id="screen-draw" class="screen">
+    <header class="topbar">
+      <button id="btn-back" class="btn gray">◀ もどる</button>
+      <div class="prompt-box">
+        <div id="prompt" class="prompt"></div>
+        <div id="step-dots" class="step-dots"></div>
+      </div>
+      <div id="tools" class="tools">
+        <button id="btn-erase" class="btn blue">けす</button>
+        <button id="btn-skip" class="btn small gray">とばす</button>
+      </div>
+      <!-- ぜんぶ なぞれたとき(けす・とばす のかわりに出る) -->
+      <div id="finish-buttons" class="tools hidden">
+        <button id="btn-again" class="btn blue">もういちど</button>
+        <button id="btn-menu" class="btn orange">ほかの え</button>
+      </div>
+    </header>
+    <div class="board-wrap">
+      <!-- 絵を描くところ(よこ1000 × たて750) -->
+      <svg id="board" class="board" viewBox="0 0 1000 750" xmlns="http://www.w3.org/2000/svg">
+        <g id="layer-art" class="layer-art"></g>        <!-- さいごに出てくる色 -->
+        <g id="layer-future"></g>                        <!-- これから なぞる線(うすく) -->
+        <g id="layer-done"></g>                          <!-- なぞれた線(きれいな線) -->
+        <g id="layer-guide"></g>                         <!-- いま なぞる線 -->
+        <g id="layer-ink"></g>                           <!-- 子どもが描いた線 -->
+        <g id="layer-extras" class="layer-extras"></g>  <!-- さいごに出てくる おまけ -->
+      </svg>
+    </div>
+  </section>
+
+  <!-- たて向きのときに出す案内 -->
+  <div id="rotate" class="rotate">iPadを よこむきに してね</div>
+
+  <!-- 読み込む順番が大事:設定 → こえ → 絵 → 本体 -->
+  <script src="config.js"></script>
+  <script src="voice.js"></script>
+  <script src="patterns.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
