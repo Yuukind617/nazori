@@ -11,9 +11,9 @@
 //    「nazori-」で始まるものだけを使い、ほかのアプリの保存場所はさわらない
 // ============================================================
 const PREFIX = 'nazori-';
-const CACHE = PREFIX + 'v2';
+const CACHE = PREFIX + 'v3';
 // 保存しておくファイルの一覧
-const FILES = ['./', 'index.html', 'style.css', 'config.js', 'voice.js', 'patterns.js', 'app.js', 'icon.png', 'manifest.json'];
+const FILES = ['./', 'index.html', 'style.css', 'config.js', 'voice.js', 'patterns.js', 'cuts.js', 'app.js', 'icon.png', 'manifest.json'];
 
 // はじめて読み込まれたとき:ファイルをまとめて保存する
 self.addEventListener('install', e => {

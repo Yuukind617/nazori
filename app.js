@@ -1,6 +1,10 @@
 // ============================================================
 // なぞりえ  ―  画面を動かすプログラム
 //
+// モードは2つ:
+//   なぞる … 線をなぞって絵をかく(patterns.js)
+//   きる   … 線を引いて食べ物をきる(cuts.js)。どちらも「線をなぞる」しくみは同じ
+//
 // 【しくみ】
 //   1. 絵は「なぞる線」をじゅんばんに ならべたもの(patterns.js)
 //   2. いまの線は、うすい点線で出す。スタートの場所には みどりの丸
@@ -31,6 +35,8 @@ let inkLine = null;        // いま描いている線(<polyline>)
 let inkPoints = [];        // その線の点
 let lastPt = null;         // ひとつ前の点(あいだを うめるため)
 let helperRun = 0;         // おてほんの丸を動かす番号(止めるときに増やす)
+let menuMode = 'trace';    // えらぶ画面のタブ('trace':なぞる / 'cut':きる)
+let pieces = [];           // きるモード:いまの かけら [{poly:形の点, off:[x,y]ずれ, from:[x,y]うごく前}]
 let flow = 0;              // 画面の流れの番号(とちゅうで別の画面にしたら、古い動きを止める)
 
 // よく使う小道具 ---------------------------------------------
@@ -91,6 +97,23 @@ function sndTick(ratio) {
 }
 const sndTap    = () => tone(660, 0, .08);
 const sndStep   = () => { tone(784, 0, .12); tone(988, .1, .12); tone(1175, .2, .25); };
+// きったときの「ザクッ」(ノイズを短く鳴らす)
+function sndCut() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const len = Math.floor(audioCtx.sampleRate * 0.18);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    const src = audioCtx.createBufferSource();
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'highpass'; filter.frequency.value = 1500;
+    const gain = audioCtx.createGain(); gain.gain.value = 0.5;
+    src.buffer = buf;
+    src.connect(filter).connect(gain).connect(audioCtx.destination);
+    src.start();
+  } catch (e) { }
+}
 const sndFinish = () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .15, .3)); tone(1047, .65, .7); tone(1319, .65, .7, 'sine', .15); };
 
 // iPadは「画面を1回タッチしてから」でないと音を出せないので、最初のタッチで音の準備をする
@@ -104,6 +127,12 @@ document.addEventListener('pointerdown', () => {
 // ============================================================
 // ① 絵をえらぶ画面
 // ============================================================
+// きるモードの見本:食べ物と、きる線(点線)
+function cutPreviewSvg(f) {
+  const lines = f.steps.map(s => `<path d="${s.d}" stroke="#e53935" stroke-width="12" stroke-dasharray="4 26" stroke-linecap="round"/>`).join('');
+  return `<svg viewBox="0 0 1000 750" xmlns="${SVG_NS}">${f.art}${lines}</svg>`;
+}
+
 // 完成した絵(色・線・おまけ)の SVG を作る。メニューの見本に使う
 function finishedSvg(p) {
   const lines = p.steps.map(s => `<path d="${s.d}" fill="none" stroke="${s.color}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
@@ -117,10 +146,14 @@ function showMenu() {
   const done = loadDone();
   const grid = $('menu-grid');
   grid.innerHTML = '';
-  PATTERNS.forEach(p => {
+  // タブの見た目
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.mode === menuMode));
+  $('menu-sub').textContent = menuMode === 'cut' ? 'きりたい ものを えらんでね' : 'かきたい えを えらんでね';
+  const list = menuMode === 'cut' ? CUTS : PATTERNS;
+  list.forEach(p => {
     const card = document.createElement('div');
     card.className = 'menu-card';
-    card.innerHTML = `<div class="pic">${finishedSvg(p)}</div><div class="name">${p.name}</div>` +
+    card.innerHTML = `<div class="pic">${p.type === 'cut' ? cutPreviewSvg(p) : finishedSvg(p)}</div><div class="name">${p.name}</div>` +
                      (done[p.id] ? `<div class="done">✓ ${done[p.id]}</div>` : '');
     card.addEventListener('click', () => { sndTap(); startPattern(p); });
     grid.appendChild(card);
@@ -140,12 +173,23 @@ function startPattern(p) {
   $('prompt').classList.remove('finish-title');
   $('tools').classList.remove('hidden');
   $('finish-buttons').classList.add('hidden');
-  $('layer-art').innerHTML = p.art;
-  $('layer-extras').innerHTML = p.extras || '';
   $('layer-done').innerHTML = '';
-  // これから なぞる線を、うすく ぜんぶ出しておく(絵の ぜんたいが わかるように)
-  $('layer-future').innerHTML = p.steps.map((s, i) =>
-    `<path data-i="${i}" d="${s.d}" fill="none" stroke="#eceff1" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+  if (p.type === 'cut') {
+    // きるモード:食べ物の絵を1つ用意して、それを「かけら」ごとに切りぬいて出す
+    $('layer-art').innerHTML = '';
+    $('layer-extras').innerHTML = '';
+    $('layer-future').innerHTML = '';
+    $('cut-defs').innerHTML = `<g id="cut-food">${p.art}</g>`;
+    pieces = [{ poly: [[-500, -500], [1500, -500], [1500, 1250], [-500, 1250]], off: [0, 0], from: [0, 0] }];
+    renderPieces();
+  } else {
+    $('layer-pieces').innerHTML = '';
+    $('layer-art').innerHTML = p.art;
+    $('layer-extras').innerHTML = p.extras || '';
+    // これから なぞる線を、うすく ぜんぶ出しておく(絵の ぜんたいが わかるように)
+    $('layer-future').innerHTML = p.steps.map((s, i) =>
+      `<path data-i="${i}" d="${s.d}" fill="none" stroke="#eceff1" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+  }
   showScreen('draw');
   startStep();
 }
@@ -171,7 +215,7 @@ function startStep() {
   const guide = $('layer-guide');
   guide.innerHTML = '';
   const path = svgEl('path', {
-    d: step.d, fill: 'none', stroke: '#b0bec5', 'stroke-width': 16,
+    d: step.d, fill: 'none', stroke: pattern.type === 'cut' ? '#ef9a9a' : '#b0bec5', 'stroke-width': 16,
     'stroke-linecap': 'round', 'stroke-dasharray': '0.1 30',
   });
   guide.appendChild(path);
@@ -344,20 +388,26 @@ async function completeStep() {
   const step = pattern.steps[stepIndex];
   stopHelper();
 
-  // 子どもの線は ふわっと消して、きれいな線を書いていく
   $('layer-ink').querySelectorAll('polyline').forEach(el => el.classList.add('ink-fade'));
   $('layer-guide').innerHTML = '';
-  $('layer-done').appendChild(svgEl('path', {
-    d: step.d, fill: 'none', stroke: step.color, 'stroke-width': 14,
-    'stroke-linecap': 'round', 'stroke-linejoin': 'round', pathLength: 1, class: 'draw-in',
-  }));
-  sndStep();
+  if (pattern.type === 'cut') {
+    // きるモード:線のところで わかれて、すこし はなれる
+    cutAlong(step.line);
+    sndCut();
+  } else {
+    // なぞるモード:子どもの線は ふわっと消して、きれいな線を書いていく
+    $('layer-done').appendChild(svgEl('path', {
+      d: step.d, fill: 'none', stroke: step.color, 'stroke-width': 14,
+      'stroke-linecap': 'round', 'stroke-linejoin': 'round', pathLength: 1, class: 'draw-in',
+    }));
+    sndStep();
+  }
   const dots = $('step-dots').children;
   if (dots[stepIndex]) dots[stepIndex].className = 'done';
 
   const last = stepIndex === pattern.steps.length - 1;
   if (!last) await say(pick(['じょうず！', 'できたね！', 'すごいね！', 'いいね！']));
-  await sleep(last ? 700 : 300);
+  await sleep(last ? 700 : (pattern.type === 'cut' ? 500 : 300));
   if (myFlow !== flow) return;
   $('layer-ink').innerHTML = '';
 
@@ -372,14 +422,103 @@ function finishPattern() {
   $('layer-guide').innerHTML = '';
   $('board').classList.add('finished');
   $('layer-future').innerHTML = '';
-  $('prompt').textContent = `${pattern.name}が かけたね！`;
+  const isCut = pattern.type === 'cut';
+  const title = isCut ? `${pattern.name}を ${pattern.pieces}つに きれたね！` : `${pattern.name}が かけたね！`;
+  const speech = isCut ? `${pattern.name}を ${PIECES_READING[pattern.pieces] || pattern.pieces}に きれたね！ じょうず！` : `${pattern.name}が かけたね！ すごい！`;
+  $('prompt').textContent = title;
   $('prompt').classList.add('finish-title');
   $('step-dots').innerHTML = '';
   $('tools').classList.add('hidden');
   $('finish-buttons').classList.remove('hidden');
   addDone(pattern.id);
   sndFinish();
-  sleep(700).then(() => { if (myFlow === flow) say(`${pattern.name}が かけたね！ すごい！`); });
+  sleep(700).then(() => { if (myFlow === flow) say(speech); });
+}
+
+// ============================================================
+// きるモード:かけら
+//   食べ物を「かけら」(とがったところのない多角形)に わけて持っておく。
+//   線で きると、線にかかる かけらは2つに わかれ、
+//   線の こちらがわ と むこうがわ の かけらは、それぞれ線から はなれる向きに 少し動く。
+// ============================================================
+const CUT_GAP = 40;   // 1回きるごとに あく すきま(絵の よこはば1000に対して)
+
+// 多角形 poly を、線(点 p と 向き n)の + がわ か - がわ だけにする(sign: +1 / -1)
+function clipHalf(poly, p, n, sign) {
+  const out = [];
+  const side = q => sign * ((q[0] - p[0]) * n[0] + (q[1] - p[1]) * n[1]);
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const sa = side(a), sb = side(b);
+    if (sa >= 0) out.push(a);
+    if ((sa >= 0) !== (sb >= 0)) {                   // 線をまたいでいたら、まじわる点を足す
+      const t = sa / (sa - sb);
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }
+  }
+  return out;
+}
+function polyArea(poly) {
+  let s = 0;
+  for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; s += a[0] * b[1] - b[0] * a[1]; }
+  return Math.abs(s / 2);
+}
+
+// 線 [x1, y1, x2, y2] で きる
+function cutAlong(line) {
+  const [x1, y1, x2, y2] = line;
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  const n = [-(y2 - y1) / len, (x2 - x1) / len];     // 線に直角な向き
+  const p = [x1, y1];
+  const next = [];
+  pieces.forEach(pc => {
+    // かけらの いまの場所(ずれ)を考えて、線とくらべる
+    const moved = pc.poly.map(q => [q[0] + pc.off[0], q[1] + pc.off[1]]);
+    [1, -1].forEach(sign => {
+      const part = clipHalf(moved, p, n, sign);
+      if (part.length < 3 || polyArea(part) < 1) return;
+      next.push({
+        poly: part.map(q => [q[0] - pc.off[0], q[1] - pc.off[1]]),     // 形は もとの場所で持つ
+        from: pc.off.slice(),
+        off: [pc.off[0] + sign * n[0] * CUT_GAP / 2, pc.off[1] + sign * n[1] * CUT_GAP / 2],
+      });
+    });
+  });
+  pieces = next;
+  renderPieces();
+  // きった線を、白く ぴかっと光らせる
+  const flash = svgEl('path', { d: `M${x1} ${y1} L${x2} ${y2}`, stroke: '#fff', 'stroke-width': 10, 'stroke-linecap': 'round', class: 'cut-flash' });
+  $('layer-pieces').appendChild(flash);
+  setTimeout(() => flash.remove(), 600);
+}
+
+// かけらを画面に出す。from の場所から off の場所へ、すーっと動かす
+let pieceGen = 0;
+function renderPieces() {
+  const gen = ++pieceGen;
+  const layer = $('layer-pieces');
+  const defs = $('cut-clips');
+  layer.innerHTML = '';
+  defs.innerHTML = '';
+  const groups = pieces.map((pc, i) => {
+    const id = `cp${gen}_${i}`;
+    const clip = svgEl('clipPath', { id });
+    clip.appendChild(svgEl('polygon', { points: pc.poly.map(q => q.map(v => v.toFixed(1)).join(',')).join(' ') }));
+    defs.appendChild(clip);
+    const g = svgEl('g', { class: 'piece' });
+    g.style.transform = `translate(${pc.from[0]}px, ${pc.from[1]}px)`;
+    const use = svgEl('use', { href: '#cut-food', 'clip-path': `url(#${id})` });
+    g.appendChild(use);
+    layer.appendChild(g);
+    return g;
+  });
+  // 1こま まってから 動かす(すーっと はなれる)
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    groups.forEach((g, i) => {
+      g.style.transition = 'transform .5s cubic-bezier(.2,1.6,.4,1)';
+      g.style.transform = `translate(${pieces[i].off[0]}px, ${pieces[i].off[1]}px)`;
+    });
+  }));
 }
 
 // ============================================================
@@ -390,6 +529,12 @@ $('btn-menu').addEventListener('click', () => { sndTap(); showMenu(); });
 $('btn-again').addEventListener('click', () => { sndTap(); startPattern(pattern); });
 $('btn-erase').addEventListener('click', () => { if (stepBusy) return; sndTap(); clearInk(); });
 $('btn-skip').addEventListener('click', () => { if (!stepBusy && pattern) completeStep(); });   // おうちの人用:この線をとばす
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  if (menuMode === t.dataset.mode) return;
+  sndTap();
+  menuMode = t.dataset.mode;
+  showMenu();
+}));
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 // オフラインでも開けるようにする仕組み(sw.js)を登録する(https のときだけ働く)

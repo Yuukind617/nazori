@@ -21,7 +21,12 @@
   <section id="screen-menu" class="screen active">
     <header class="topbar">
       <div class="title">なぞりえ</div>
-      <div class="sub">かきたい えを えらんでね</div>
+      <!-- モードのタブ -->
+      <div class="tabs">
+        <button class="tab active" data-mode="trace">✏️ なぞる</button>
+        <button class="tab" data-mode="cut">✂️ きる</button>
+      </div>
+      <div id="menu-sub" class="sub">かきたい えを えらんでね</div>
     </header>
     <div id="menu-grid" class="menu-grid"></div>
     <div id="voice-credit" class="voice-credit"></div>   <!-- VOICEVOX のクレジット -->
@@ -48,7 +53,10 @@
     <div class="board-wrap">
       <!-- 絵を描くところ(よこ1000 × たて750) -->
       <svg id="board" class="board" viewBox="0 0 1000 750" xmlns="http://www.w3.org/2000/svg">
+        <defs id="cut-defs"></defs>                      <!-- きるモード:食べ物の絵 -->
+        <defs id="cut-clips"></defs>                     <!-- きるモード:かけらの形 -->
         <g id="layer-art" class="layer-art"></g>        <!-- さいごに出てくる色 -->
+        <g id="layer-pieces"></g>                        <!-- きるモード:食べ物の かけら -->
         <g id="layer-future"></g>                        <!-- これから なぞる線(うすく) -->
         <g id="layer-done"></g>                          <!-- なぞれた線(きれいな線) -->
         <g id="layer-guide"></g>                         <!-- いま なぞる線 -->
@@ -61,10 +69,11 @@
   <!-- たて向きのときに出す案内 -->
   <div id="rotate" class="rotate">iPadを よこむきに してね</div>
 
-  <!-- 読み込む順番が大事:設定 → こえ → 絵 → 本体 -->
+  <!-- 読み込む順番が大事:設定 → こえ → 絵(なぞる・きる) → 本体 -->
   <script src="config.js"></script>
   <script src="voice.js"></script>
   <script src="patterns.js"></script>
+  <script src="cuts.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
